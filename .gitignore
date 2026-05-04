@@ -1,0 +1,16 @@
+# Environment
+.env
+
+# Dependencies
+node_modules/
+
+# Logs
+logs/
+*.log
+
+# Audio / copyrighted assets
+sound/
+
+# OS / editor
+.DS_Store
+.vscode/
