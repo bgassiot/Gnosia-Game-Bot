@@ -4,22 +4,26 @@ const { ROLE_NAMES, ROLE_EMOJIS } = require('../../roles');
 const REQUEST_DURATION_MS = 30_000;
 const TARGET_ROLES = [ROLE_NAMES.ENGINEER, ROLE_NAMES.DOCTOR];
 
+// Returns which claimed roles are currently available for biostasis voting.
 function getAvailableClaimedRoles(game) {
   if (!game.claimedRoles) game.rebuildClaimsFromSummary?.();
 
   return TARGET_ROLES.filter(roleName => game.getAliveClaimantsForRole(roleName).length > 0);
 }
 
+// Checks whether the skill can be used by this player during discussion.
 function canUse(game, playerId) {
   return game.phase === 'discussion'
     && game.alive.has(playerId)
     && getAvailableClaimedRoles(game).length > 0;
 }
 
+// Formats a role name with its emoji for display.
 function displayRole(roleName) {
   return `${ROLE_EMOJIS[roleName] ?? '🎭'} **${roleName}**`;
 }
 
+// Eliminates all alive claimants for a given role and stores biostasis state.
 async function putClaimantsInBiostasis(game, roleName, claimants) {
   const eliminated = [];
 
@@ -46,6 +50,7 @@ async function putClaimantsInBiostasis(game, roleName, claimants) {
   return eliminated;
 }
 
+// Resolves the biostasis vote, ends the request, and announces the result.
 async function finishVote(game, request, reason = 'time') {
   if (request.finished) return;
   request.finished = true;
@@ -123,6 +128,7 @@ async function finishVote(game, request, reason = 'time') {
   await game.refreshSkillPanels?.();
 }
 
+// Initiates the biostasis suspects vote when the skill is used.
 async function startBiostasisVote(game, interaction, requesterId, roleName) {
   if (interaction.user.id !== requesterId) {
     await interaction.reply({ content: 'Ce menu ne t’est pas destiné.', flags: 64 });

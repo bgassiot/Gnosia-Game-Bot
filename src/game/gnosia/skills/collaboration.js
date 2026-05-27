@@ -1,5 +1,6 @@
 const { ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
 
+// Returns alive players who can be invited to a collaboration.
 function getEligibleTargets(game, requesterId) {
   return game.players.filter(p => {
     if (!game.alive.has(p.id)) return false;
@@ -9,6 +10,7 @@ function getEligibleTargets(game, requesterId) {
   });
 }
 
+// Checks whether the requester can start a collaboration request.
 function canUse(game, playerId) {
   return game.phase === 'discussion'
     && game.alive.has(playerId)
@@ -16,6 +18,7 @@ function canUse(game, playerId) {
     && getEligibleTargets(game, playerId).length > 0;
 }
 
+// Builds a Discord select menu for choosing a collaboration target.
 function buildSelectRow(customId, players, placeholder = 'Choisis un joueur') {
   return new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
@@ -25,6 +28,7 @@ function buildSelectRow(customId, players, placeholder = 'Choisis un joueur') {
   );
 }
 
+// Starts a collaboration request by notifying the target player privately.
 async function startCollabRequest(game, interaction, requesterId, targetId) {
   if (interaction.user.id !== requesterId) {
     await interaction.reply({ content: 'Ce menu ne t’est pas destiné.', flags: 64 });

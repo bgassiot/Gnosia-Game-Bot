@@ -1,15 +1,18 @@
 const { ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
 
+// Returns alive players who can be targeted by a no-vote proposal.
 function getEligibleTargets(game, requesterId) {
   return game.players.filter(player => game.alive.has(player.id) && player.id !== requesterId);
 }
 
+// Checks if the player can propose a no-vote during discussion.
 function canUse(game, playerId) {
   return game.phase === 'discussion'
     && game.alive.has(playerId)
     && getEligibleTargets(game, playerId).length > 0;
 }
 
+// Builds the private target selector for a no-vote proposal.
 function buildSelectRow(customId, players, placeholder = 'Ne pas voter — sélectionne un joueur') {
   return new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
@@ -19,6 +22,7 @@ function buildSelectRow(customId, players, placeholder = 'Ne pas voter — séle
   );
 }
 
+// Resolves the no-vote skill request and applies the result.
 async function finishRequest(game, request, reason = 'time') {
   if (request.finished) return;
   request.finished = true;
@@ -84,6 +88,7 @@ async function finishRequest(game, request, reason = 'time') {
   await game.refreshSkillPanels?.();
 }
 
+// Starts the no-vote proposal and sends private votes to alive players.
 async function startNoVote(game, interaction, requesterId, targetId) {
   if (interaction.user.id !== requesterId) {
     await interaction.reply({ content: 'Ce menu ne t’est pas destiné.', flags: 64 });

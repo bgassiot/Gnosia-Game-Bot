@@ -9,10 +9,12 @@ const { ROLE_NAMES, ROLE_EMOJIS } = require('../roles');
 
 const PREFIX = 'gnosiaReveal';
 
+// Builds a custom ID for reveal interaction buttons and menus.
 function buildCustomId(game, action, subjectId) {
   return `${PREFIX}:${game.gameSessionId}:${action}:${subjectId}`;
 }
 
+// Parses a reveal custom ID into session, action, and subject components.
 function parseRevealCustomId(customId) {
   if (!customId.startsWith(`${PREFIX}:`)) return null;
   const parts = customId.split(':');
@@ -23,6 +25,7 @@ function parseRevealCustomId(customId) {
   return { sessionId, action, subjectId };
 }
 
+// Formats a role claim label with its emoji.
 function roleClaimLine(roleName) {
   const emoji = ROLE_EMOJIS[roleName] ?? '🎭';
   return `${emoji} **${roleName}**`;
@@ -118,6 +121,7 @@ module.exports = {
     }
   },
 
+  // Returns reveal buttons available for a player based on their role.
   buildRevealComponentsForPlayer(playerId, role) {
     if (this.revealConsumed.has(playerId)) return [];
 

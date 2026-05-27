@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 
 const REQUEST_DURATION_MS = 60000;
 
+// Offers the biostasis target a chance to plead for mercy via a quick vote.
 async function offerPlea(game, targetId) {
   // If target cannot be contacted, skip plea
   const channel = game.privateChannels.get(targetId);
@@ -129,6 +130,7 @@ async function offerPlea(game, targetId) {
 
           voteRequest.timeout = setTimeout(() => finishVote().catch(() => null), REQUEST_DURATION_MS);
 
+          // Finishes the supplier vote and resolves whether the target is spared.
           async function finishVote() {
             if (voteRequest.finished) return;
             voteRequest.finished = true;

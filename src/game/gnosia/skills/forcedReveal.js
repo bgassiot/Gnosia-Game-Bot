@@ -8,10 +8,12 @@ const LIAR_ROLES = new Set([
   ROLE_NAMES.BUG,
 ]);
 
+// Returns true if the role is considered a liar role for reveal purposes.
 function isLiarRole(roleName) {
   return LIAR_ROLES.has(roleName);
 }
 
+// Checks whether the given role has already been publicly revealed or claimed.
 function hasRoleAlreadyBeenRevealed(game, roleName) {
   if (roleName === ROLE_NAMES.GUARD_DUTY) {
     const guardPairRevealed = (game.summary?.publicReveals ?? []).some(
@@ -37,6 +39,7 @@ function hasRoleAlreadyBeenRevealed(game, roleName) {
   return false;
 }
 
+// Returns which roles the player can request to be publicly revealed.
 function getPresentRevealRoles(game, requesterId) {
   const requesterRole = game.roles.get(requesterId);
   const roles = [];
@@ -72,16 +75,19 @@ function getPresentRevealRoles(game, requesterId) {
   return roles;
 }
 
+// Checks if the player can trigger a forced reveal during discussion.
 function canUse(game, playerId) {
   return game.phase === 'discussion'
     && game.alive.has(playerId)
     && getPresentRevealRoles(game, playerId).length > 0;
 }
 
+// Formats a role name with emoji for announcements.
 function displayRole(roleName) {
   return `${ROLE_EMOJIS[roleName] ?? '🎭'} **${roleName}**`;
 }
 
+// Determines which players can be asked to reveal a given role.
 function getEligibleClaimers(game, requestedRole, requesterId) {
   if (requestedRole === ROLE_NAMES.GUARD_DUTY) {
     return game.players.filter(
@@ -102,6 +108,7 @@ function getEligibleClaimers(game, requestedRole, requesterId) {
   });
 }
 
+// Finalizes the forced reveal request and announces the resolved result.
 async function finishRequest(game, request, reason = 'time') {
   if (request.finished) return;
   request.finished = true;
@@ -217,6 +224,7 @@ async function finishRequest(game, request, reason = 'time') {
   await game.refreshSkillPanels?.();
 }
 
+// Handles an individual player's answer to a forced reveal request.
 async function answerForcedReveal(game, interaction, requestId, playerId, accepted) {
   const request = game.activeSkillRequests?.get?.(requestId);
 
@@ -253,6 +261,7 @@ async function answerForcedReveal(game, interaction, requestId, playerId, accept
   return true;
 }
 
+// Starts the forced reveal flow for a selected role during discussion.
 async function startForcedReveal(game, interaction, requesterId, requestedRole) {
   if (interaction.user.id !== requesterId) {
     await interaction.reply({ content: 'Ce menu ne t’est pas destiné.', flags: 64 });

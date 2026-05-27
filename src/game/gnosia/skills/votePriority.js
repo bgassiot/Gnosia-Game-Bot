@@ -1,15 +1,18 @@
 const { ActionRowBuilder, StringSelectMenuBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
 
+// Returns alive players who can be targeted by a priority vote.
 function getEligibleTargets(game, requesterId) {
   return game.players.filter(player => game.alive.has(player.id) && player.id !== requesterId);
 }
 
+// Checks whether the player can initiate a priority vote during discussion.
 function canUse(game, playerId) {
   return game.phase === 'discussion'
     && game.alive.has(playerId)
     && getEligibleTargets(game, playerId).length > 0;
 }
 
+// Builds the private target selector for a priority vote.
 function buildSelectRow(customId, players, placeholder = 'Vote prioritaire — sélectionne un joueur') {
   return new ActionRowBuilder().addComponents(
     new StringSelectMenuBuilder()
@@ -19,6 +22,7 @@ function buildSelectRow(customId, players, placeholder = 'Vote prioritaire — s
   );
 }
 
+// Resolves the priority vote and applies biostasis if the vote passes.
 async function finishRequest(game, request, reason = 'time') {
   if (request.finished) return;
   request.finished = true;
@@ -88,6 +92,7 @@ async function finishRequest(game, request, reason = 'time') {
   await game.refreshSkillPanels?.();
 }
 
+// Starts the priority vote flow when the skill is used.
 async function startPriorityVote(game, interaction, requesterId, targetId) {
   if (interaction.user.id !== requesterId) {
     await interaction.reply({ content: 'Ce menu ne t’est pas destiné.', flags: 64 });

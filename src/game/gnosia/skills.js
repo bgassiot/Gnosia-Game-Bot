@@ -65,10 +65,12 @@ const SKILL_DEFINITIONS = [
 
 const PREFIX = 'gnosiaSkill';
 
+// Builds a custom ID for skill interactions, namespaced to the current game session.
 function buildSkillCustomId(game, action, payload = '') {
   return `${PREFIX}:${game.gameSessionId}:${action}:${payload}`;
 }
 
+// Parses a skill interaction custom ID into its components.
 function parseSkillCustomId(customId) {
   if (!customId?.startsWith(`${PREFIX}:`)) return null;
   const parts = customId.split(':');
@@ -80,6 +82,7 @@ function parseSkillCustomId(customId) {
   };
 }
 
+// Returns a shuffled copy of an array.
 function shuffle(values) {
   const copy = [...values];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -89,6 +92,7 @@ function shuffle(values) {
   return copy;
 }
 
+// Returns the emoji associated with a role name.
 function roleEmoji(roleName) {
   return ROLE_EMOJIS[roleName] ?? '🎭';
 }
@@ -158,10 +162,12 @@ module.exports = {
     });
   },
 
+  // Returns the display name of a skill based on its ID.
   getSkillName(skillId) {
     return SKILL_DEFINITIONS.find(skill => skill.id === skillId)?.name ?? skillId;
   },
 
+  // Returns the list of skills assigned to a player.
   getPlayerSkills(playerId) {
     return [...(this.skills?.get(playerId) ?? [])];
   },
