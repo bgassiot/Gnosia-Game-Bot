@@ -59,9 +59,11 @@ class AudioController {
         noSubscriber: NoSubscriberBehavior.Play,
       },
     });
+    this.player.setMaxListeners(20);
 
     this.loopPath = null;
     this.looping = false;
+    this.loopIdleListener = null;
   }
 
   // Connects the bot to the voice channel.
@@ -114,18 +116,42 @@ class AudioController {
     this.looping = true;
     this.loopPath = created.fullPath;
 
-    // Re-play the file every time it ends.
-    this.player.removeAllListeners(AudioPlayerStatus.Idle);
+    if (this.loopIdleListener) {
+      this.player.off(AudioPlayerStatus.Idle, this.loopIdleListener);
+    }
 
-    this.player.on(AudioPlayerStatus.Idle, () => {
+    this.loopIdleListener = () => {
       if (!this.looping || !this.loopPath) return;
 
       const next = this.createResource(this.loopPath);
       if (next) this.player.play(next.resource);
-    });
+    };
+
+    this.player.on(AudioPlayerStatus.Idle, this.loopIdleListener);
 
     this.player.play(created.resource);
     return true;
+  }
+
+  waitForPlayerIdleOrError() {
+    return new Promise(resolve => {
+      const onIdle = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = () => {
+        cleanup();
+        resolve();
+      };
+
+      const cleanup = () => {
+        this.player.off(AudioPlayerStatus.Idle, onIdle);
+        this.player.off('error', onError);
+      };
+
+      this.player.once(AudioPlayerStatus.Idle, onIdle);
+      this.player.once('error', onError);
+    });
   }
 
   // Plays a file and waits until it finishes.
@@ -139,10 +165,7 @@ class AudioController {
     this.connect();
     this.player.play(created.resource);
 
-    await new Promise(resolve => {
-      this.player.once(AudioPlayerStatus.Idle, resolve);
-      this.player.once('error', resolve);
-    });
+    await this.waitForPlayerIdleOrError();
   }
 
   // Plays a TTS file (higher volume), temporarily interrupting looping music.
@@ -155,13 +178,9 @@ class AudioController {
 
     this.connect();
 
-    this.player.removeAllListeners(AudioPlayerStatus.Idle);
     this.player.play(created.resource);
 
-    await new Promise(resolve => {
-      this.player.once(AudioPlayerStatus.Idle, resolve);
-      this.player.once('error', resolve);
-    });
+    await this.waitForPlayerIdleOrError();
 
     // Resume background loop after TTS ends.
     if (wasLooping && previousLoopPath) {
@@ -173,7 +192,10 @@ class AudioController {
   stop() {
     this.looping = false;
     this.loopPath = null;
-    this.player.removeAllListeners(AudioPlayerStatus.Idle);
+    if (this.loopIdleListener) {
+      this.player.off(AudioPlayerStatus.Idle, this.loopIdleListener);
+      this.loopIdleListener = null;
+    }
     this.player.stop(true);
   }
 

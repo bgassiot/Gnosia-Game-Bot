@@ -6,11 +6,15 @@ const { REST, Routes } = require('discord.js');
 // Import slash command definitions.
 const playCommand = require('./commands/play');
 const skipPhaseCommand = require('./commands/skipPhase');
+const stopCommand = require('./commands/stop');
+const restartCommand = require('./commands/restart');
 
 // Convert command builders to JSON format required by Discord API.
 const commands = [
   playCommand.data.toJSON(),
   skipPhaseCommand.data.toJSON(),
+  stopCommand.data.toJSON(),
+  restartCommand.data.toJSON(),
 ];
 
 // Create a REST client authenticated with the bot token.

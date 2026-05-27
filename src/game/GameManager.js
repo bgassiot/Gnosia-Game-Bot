@@ -47,6 +47,47 @@ class GameManager {
       this.currentGame = null;
     }
   }
+
+  // Stops the currently running game and waits for cleanup.
+  async stopGame() {
+    if (!this.currentGame) {
+      throw new Error('Aucune partie en cours.');
+    }
+
+    logger.info('Arrêt de la partie en cours');
+
+    const game = this.currentGame;
+    game.finished = true;
+    game.phaseSignal.emit('skip');
+    game.skipCurrentPhase?.();
+    game.audio?.stop?.();
+
+    return new Promise(resolve => {
+      const interval = setInterval(() => {
+        if (!this.currentGame) {
+          clearInterval(interval);
+          resolve();
+        }
+      }, 100);
+    });
+  }
+
+  // Stops the current game, waits for cleanup, then relaunches it.
+  async restartGame() {
+    if (!this.currentGame) {
+      throw new Error('Aucune partie en cours.');
+    }
+
+    const game = this.currentGame;
+    const config = {
+      guild: game.guild,
+      players: game.players,
+      voiceChannel: game.voiceChannel,
+    };
+
+    await this.stopGame();
+    await this.startGame(config);
+  }
 }
 
 module.exports = GameManager;

@@ -37,8 +37,17 @@ module.exports = {
         membersSize: voice.members?.size ?? null,
       });
 
-      // Extract all non-bot members currently in the voice channel.
-      const players = [...voice.members.values()].filter(m => !m.user.bot);
+      const ignorePlayerIds = new Set(
+        String(process.env.IGNORE_PLAYER_IDS ?? '')
+          .split(',')
+          .map(id => id.trim())
+          .filter(Boolean),
+      );
+
+      // Extract all non-bot members currently in the voice channel, excluding ignored IDs.
+      const players = [...voice.members.values()].filter(
+        m => !m.user.bot && !ignorePlayerIds.has(m.id),
+      );
 
       logger.info('Joueurs détectés dans le vocal', {
         count: players.length,
@@ -46,6 +55,7 @@ module.exports = {
           id: p.id,
           name: p.displayName,
         })),
+        ignoredIds: [...ignorePlayerIds],
       });
 
       const TEST_MODE = process.env.TEST_MODE === 'true';

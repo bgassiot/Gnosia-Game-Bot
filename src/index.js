@@ -6,6 +6,8 @@ const { Client, GatewayIntentBits, Collection } = require('discord.js');
 // Import command modules.
 const playCommand = require('./commands/play');
 const skipPhaseCommand = require('./commands/skipPhase');
+const stopCommand = require('./commands/stop');
+const restartCommand = require('./commands/restart');
 const GameManager = require('./game/GameManager');
 
 // Create the Discord client with required intents.
@@ -24,8 +26,10 @@ const client = new Client({
 client.commands = new Collection();
 client.commands.set(playCommand.data.name, playCommand);
 client.commands.set(skipPhaseCommand.data.name, skipPhaseCommand);
+client.commands.set(stopCommand.data.name, stopCommand);
+client.commands.set(restartCommand.data.name, restartCommand);
 
-// Triggered once when the bot is ready.
+// Triggered une fois quand le bot est prêt.
 client.once('clientReady', () => {
   console.log(`Connecté en tant que ${client.user.tag}`);
 });
@@ -62,8 +66,6 @@ client.on('interactionCreate', async interaction => {
       return;
     }
   }
-
-
   if (isSkillComponent) {
     const game = GameManager.getInstance().currentGame;
 
@@ -72,16 +74,22 @@ client.on('interactionCreate', async interaction => {
         content: 'Aucune partie n’est en cours — cette compétence est obsolète.',
         flags: 64,
       }).catch(() => null);
+
       return;
     }
 
     try {
       const handled = await game.handleSkillInteraction(interaction);
+
       if (handled) return;
     } catch (err) {
       console.error('handleSkillInteraction:', err);
 
-      if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+      if (
+        interaction.isRepliable()
+        && !interaction.replied
+        && !interaction.deferred
+      ) {
         await interaction.reply({
           content: 'Erreur lors de l’utilisation du skill.',
           flags: 64,
@@ -91,7 +99,6 @@ client.on('interactionCreate', async interaction => {
       return;
     }
   }
-
   if (!interaction.isChatInputCommand()) return;
 
   const command = client.commands.get(interaction.commandName);

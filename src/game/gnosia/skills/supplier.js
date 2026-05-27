@@ -1,7 +1,7 @@
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType } = require('discord.js');
 const crypto = require('node:crypto');
 
-const REQUEST_DURATION_MS = 20000;
+const REQUEST_DURATION_MS = 60000;
 
 async function offerPlea(game, targetId) {
   // If target cannot be contacted, skip plea
@@ -85,7 +85,7 @@ async function offerPlea(game, targetId) {
             const noId = `gnosiaSkill:${game.gameSessionId}:supplierNo:${voteRequestId}:${voter.id}`;
 
             const m = await ch.send({
-              content: `${voter} — **Vote rapide : épargner ${game.getPlayerName(targetId)} ?**`,
+              content: `${voter} — **Vote rapide (60 secondes) : épargner ${game.getPlayerName(targetId)} ?**`,
               components: [
                 new ActionRowBuilder().addComponents(
                   new ButtonBuilder().setCustomId(yesId).setLabel('Épargner').setStyle(ButtonStyle.Success),
