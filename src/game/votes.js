@@ -61,6 +61,7 @@ async function collectVotes({
   privateChannels,
   durationMs,
   excludeSelf = false,
+  excludeIds = [],
   signal = null,
 }) {
   const votes = new Map();
@@ -70,8 +71,10 @@ async function collectVotes({
     const channel = privateChannels.get(voter.id);
     if (!channel) return;
 
-    // Remove the voter from the candidate list when self-targeting is forbidden.
+    // Remove the voter from the candidate list when self-targeting is forbidden
+    // and when a player has been excluded from the next vote.
     const availableCandidates = candidates.filter(candidate => {
+      if (excludeIds.includes(candidate.id)) return false;
       if (!excludeSelf) return true;
       return candidate.id !== voter.id;
     });
@@ -188,6 +191,7 @@ async function collectDayVote({
   alivePlayers,
   privateChannels,
   durationMs,
+  excludeIds = [],
   signal = null,
   onTie = null,
 }) {
@@ -199,6 +203,7 @@ async function collectDayVote({
     privateChannels,
     durationMs,
     excludeSelf: true,
+    excludeIds,
     signal,
   });
 
@@ -232,6 +237,7 @@ async function collectDayVote({
     privateChannels,
     durationMs,
     excludeSelf: true,
+    excludeIds,
     signal,
   });
 

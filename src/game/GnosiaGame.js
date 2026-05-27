@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const logger = require('../utils/logger');
 const GameLogger = require('../utils/gameLogger');
 const { createTtsController, getAccreditedRoles, formatFrenchList } = require('./gnosia/tts');
@@ -20,6 +21,8 @@ const actionMethods = require('./gnosia/actions');
 const voiceMethods = require('./gnosia/voice');
 const summaryMethods = require('./gnosia/summary');
 const cleanupMethods = require('./gnosia/cleanup');
+const revealMethods = require('./gnosia/reveal');
+const skillMethods = require('./gnosia/skills');
 
 class GnosiaGame {
   constructor({ guild, players, voiceChannel }) {
@@ -59,13 +62,44 @@ class GnosiaGame {
     // Turn tracking
     this.turn = 1;
 
+    // Discussion / vote / night — used for reveal UI and interactions
+    this.phase = 'idle';
+
+    // Public reveal (Discord components) — one-shot per player (sauf procédure Garde annulée sans refus)
+    this.gameSessionId = crypto.randomBytes(8).toString('hex');
+    this.revealPanelMessages = new Map();
+    this.revealConsumed = new Set();
+    this.guardRevealPending = null;
+
+    // Collaboration pairs: map playerId -> partnerId
+    this.collaborations = new Map();
+    // Map pairKey -> channel
+    this.collabChannels = new Map();
+
+    // Vote control state
+    this.voteExclusions = new Set();
+    this.skipNextVote = false;
+    this.confirmedHumanUsedToday = false;
+
+    // Skills (Discord components) — assigned after roles, active during discussion.
+    this.skills = new Map();
+    this.skillPanelMessages = new Map();
+    this.activeSkillRequests = new Map();
+    this.claimedRoles = new Map();
+
     // Game summary data (used at the end)
     this.summary = {
+      startedAt: null,
       initialRoles: [],
       turns: [],
+      publicReveals: [],
       winner: null,
       acFollowerWon: false,
       bugDestroyedUniverse: false,
+      skills: {
+        assignments: [],
+        uses: [],
+      },
     };
   }
 
@@ -89,6 +123,7 @@ class GnosiaGame {
     try {
       // Initialize logger
       this.gameLogger = new GameLogger();
+      this.summary.startedAt = new Date().toISOString();
 
       // Log initial player list
       this.gameLogger.write('Joueurs inscrits', {
@@ -120,6 +155,10 @@ class GnosiaGame {
       const assignment = assignRoles(this.players);
       this.roles = assignment.roles;
       this.config = assignment.config;
+
+      // Assign one skill minimum to every player.
+      this.initializeSkills();
+      this.assignSkills();
 
       // Store initial roles for summary
       this.summary.initialRoles = this.players.map(p => ({
@@ -175,6 +214,12 @@ class GnosiaGame {
         this.recordPhase(turn, 'Discussion');
         this.gameLogger.phase('Discussion', turn);
         await runDiscussionPhase(this, this.phaseSignal);
+
+        // A skill can end the game during discussion (for example, Biostaser les suspects
+        // can put every remaining Gnosia in biostasis). Do not continue into the vote phase
+        // if a victory condition is already met.
+        this.recordAliveCount(turn);
+        if (await this.checkVictory()) break;
 
         // === VOTE PHASE ===
         this.recordPhase(turn, 'Vote');
@@ -234,6 +279,8 @@ Object.assign(
   voiceMethods,
   summaryMethods,
   cleanupMethods,
+  revealMethods,
+  skillMethods,
 );
 
 module.exports = GnosiaGame;

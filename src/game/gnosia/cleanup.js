@@ -23,12 +23,26 @@ module.exports = {
       await channel.delete('Fin de partie Gnosia').catch(() => null);
     }
 
+    // Delete collaboration channels if any.
+    if (this.collabChannels) {
+      for (const channel of this.collabChannels.values()) {
+        await channel.delete('Fin de partie - collaboration').catch(() => null);
+      }
+    }
+
     // Clear all in-memory game data.
     this.players = [];
     this.roles.clear();
     this.alive.clear();
     this.eliminated.clear();
     this.privateChannels.clear();
+    this.revealPanelMessages?.clear?.();
+    this.skillPanelMessages?.clear?.();
+    this.activeSkillRequests?.clear?.();
+    this.skills?.clear?.();
+    this.claimedRoles?.clear?.();
+    this.revealConsumed?.clear?.();
+    this.guardRevealPending = null;
     this.gnosiaChannel = null;
   }
 };

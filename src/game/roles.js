@@ -26,12 +26,12 @@ const ROLE_EMOJIS = {
 const TEST_ROLE_CONFIG = {
   gnosiaCount: 1,
   options: {
-    engineer: false,
-    doctor: true,
+    engineer: true,
+    doctor: false,
     guardian: false,
-    acFollower: true,
+    acFollower: false,
     bug: false,
-    guardDuty: false,
+    guardDuty: true,
   },
 };
 
@@ -70,26 +70,23 @@ function countSpecialRoles(options) {
 
 // Validates whether a role configuration is allowed.
 function validateConfig(players, gnosiaCount, options) {
+  const TEST_MODE = process.env.TEST_MODE === 'true';
   const n = players.length;
 
-  // Player count limits.
   if (n < 5) return [false, 'Minimum 5 joueurs requis.'];
   if (n > 15) return [false, 'Maximum 15 joueurs.'];
 
   const maxGnosia = getMaxGnosia(n);
 
-  // Validate Gnosia count.
   if (gnosiaCount < 1) return [false, 'Il faut au moins 1 Gnosia.'];
   if (gnosiaCount > maxGnosia) {
     return [false, `Trop de Gnosia. Maximum autorisé : ${maxGnosia}.`];
   }
 
-  // Guard Duty restriction for small games.
-  if (options.guardDuty && n <= 5) {
+  if (!TEST_MODE && options.guardDuty && n <= 5) {
     return [false, 'Les Chargés de Garde sont interdits à 5 joueurs ou moins.'];
   }
 
-  // Ensure at least one basic Crew member exists.
   const totalRoles = gnosiaCount + countSpecialRoles(options);
 
   if (totalRoles >= n) {

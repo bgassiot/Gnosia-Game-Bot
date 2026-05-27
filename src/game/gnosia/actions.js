@@ -17,10 +17,21 @@ const {
   collectNightActions,
 } = require('../votes');
 
+const supplierSkill = require('./skills/supplier');
+
 module.exports = {
   // Handles the daytime voting phase.
   async resolveDayVote() {
     logger.info('Début vote de jour');
+
+    if (this.skipNextVote) {
+      this.skipNextVote = false;
+      this.voteExclusions = new Set();
+      await this.announce('🛑 Le vote de jour est annulé suite à l’utilisation d’un vote prioritaire.');
+      return;
+    }
+
+    this.phase = 'vote';
 
     // Announce the voting phase and mute all players to prevent discussion.
     await this.announcePhase('🗳️ **Phase de vote** — 45 secondes.');
@@ -41,6 +52,7 @@ module.exports = {
       privateChannels: this.privateChannels,
       durationMs: DURATIONS.VOTE,
       signal: this.phaseSignal,
+      excludeIds: [...(this.voteExclusions ?? [])],
 
       // If there is a tie, run a short discussion phase before a revote.
       onTie: async ({ firstVotes, firstResult }) => {
@@ -115,6 +127,7 @@ module.exports = {
 
     // Store vote results in the end-of-game summary.
     this.recordVoteSummary(this.turn, voteData);
+    this.voteExclusions = new Set();
 
     // If no player received a majority after the revote, nobody is put into biostasis.
     if (!voteData.targetId) {
@@ -125,6 +138,21 @@ module.exports = {
 
     // Store the last biostasis target so the Doctor can inspect them during the night.
     this.lastBiostasisId = voteData.targetId;
+
+    // Allow Supplier skill to request a plea before applying biostasis.
+    try {
+      if (this.hasSkill(voteData.targetId, 'supplier')) {
+        const spared = await supplierSkill.offerPlea(this, voteData.targetId).catch(() => false);
+        if (spared) {
+          // Clear lastBiostasis since no biostase will occur
+          this.lastBiostasisId = null;
+          await playSignal(this);
+          return;
+        }
+      }
+    } catch (e) {
+      // ignore and proceed to eliminate
+    }
 
     // Eliminate the selected player by putting them into biostasis.
     await this.eliminatePlayer(voteData.targetId, 'biostasis', {
@@ -143,6 +171,8 @@ module.exports = {
 
   // Handles all night actions: Doctor report, Engineer scan, Guardian protection, and Gnosia attack.
   async resolveNightActions() {
+    this.phase = 'night';
+
     // Announce the night phase and mute everyone.
     await this.announcePhase('🌙 **Phase de nuit** — 3 minutes.');
     await this.muteAllPlayers();
@@ -374,8 +404,20 @@ module.exports = {
     this.alive.delete(playerId);
     this.eliminated.add(playerId);
 
+    if (
+      this.guardRevealPending
+      && (
+        this.guardRevealPending.initiatorId === playerId
+        || this.guardRevealPending.partnerId === playerId
+      )
+    ) {
+      await this.cancelPendingGuardReveal('Un joueur du binôme Garde a été éliminé.');
+    }
+
     // Prevent eliminated players from sending messages in game channels.
     await this.lockEliminatedPlayerChannels(playerId);
+
+    await this.stripRevealPanel?.(playerId);
 
     this.gameLogger?.write('Joueur éliminé', {
       playerId,
@@ -402,6 +444,7 @@ module.exports = {
 
   // Checks whether Humans, Gnosia, AC Follower, or Bug have met their win condition.
   async checkVictory() {
+    if (this.finished) return true;
     const alivePlayers = this.getAlivePlayers();
 
     const aliveGnosia = alivePlayers.filter(p => this.roles.get(p.id) === ROLE_NAMES.GNOSIA);

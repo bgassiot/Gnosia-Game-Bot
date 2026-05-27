@@ -200,6 +200,11 @@ async function runRevoteDiscussionPhase(game, tiedPlayerNames = []) {
 
   await game.unmuteAlivePlayers();
 
+  game.phase = 'discussion';
+  await game.refreshRevealPanels?.();
+  await game.refreshSkillPanels?.();
+  await game.openCollabChannels?.();
+
   game.audio?.playLoop(process.env.DISCUSSION_BGM);
 
   await waitDiscussionWithSkipButton(
@@ -208,6 +213,11 @@ async function runRevoteDiscussionPhase(game, tiedPlayerNames = []) {
     '⏳ **Il reste 30 secondes avant le revote.**',
     '30 secondes de discussion restant.',
   );
+
+  await game.disableRevealPanels?.();
+  await game.disableSkillPanels?.();
+  await game.closeCollabChannels?.();
+  game.phase = 'idle';
 
   game.audio?.stop();
   await playSignal(game);
@@ -258,6 +268,12 @@ async function runDiscussionPhase(game) {
   // Allow players to speak.
   await game.unmuteAlivePlayers();
 
+  game.phase = 'discussion';
+  game.confirmedHumanUsedToday = false;
+  await game.refreshRevealPanels?.();
+  await game.refreshSkillPanels?.();
+  await game.openCollabChannels?.();
+
   // Play discussion background music.
   game.audio?.playLoop(process.env.DISCUSSION_BGM);
 
@@ -268,6 +284,11 @@ async function runDiscussionPhase(game) {
     '⏳ **Il reste 30 secondes de discussion.**',
     '30 secondes de discussion restant.',
   );
+
+  await game.disableRevealPanels?.();
+  await game.disableSkillPanels?.();
+  await game.closeCollabChannels?.();
+  game.phase = 'idle';
 
   game.audio?.stop();
   await playSignal(game);
@@ -305,12 +326,18 @@ async function waitDiscussionWithSkipButton(game, durationMs, label30s, tts30s =
     collector.stop(reason);
 
     await message.edit({ components: [] }).catch(() => null);
+    game.phaseSignal?.off?.('skip', onExternalSkip);
 
     // If everyone agreed, skip phase immediately.
     if (reason === 'all_skip') {
-      game.skipCurrentPhase();
+      game.skipCurrentPhase?.();
     }
   };
+
+  const onExternalSkip = () => {
+    finish('external_skip').catch(() => null);
+  };
+  game.phaseSignal?.once?.('skip', onExternalSkip);
 
   // Collect button interactions.
   const collector = message.createMessageComponentCollector({

@@ -1,4 +1,11 @@
 module.exports = {
+  recordPublicReveal(entry) {
+    this.summary.publicReveals.push({
+      ...entry,
+      recordedAt: new Date().toISOString(),
+    });
+  },
+
   // Ensures a summary object exists for the given turn.
   startTurnSummary(turn) {
     if (!this.summary.turns.find(t => t.turn === turn)) {
@@ -202,6 +209,30 @@ module.exports = {
     }
 
     lines.push('');
+
+    if (this.summary.skills?.assignments?.length > 0) {
+      lines.push('🧬 **Skills attribués**');
+      for (const assignment of this.summary.skills.assignments) {
+        const skills = assignment.skills?.length ? assignment.skills.join(', ') : 'Aucun';
+        lines.push(`- ${assignment.playerName} : ${skills}`);
+      }
+      lines.push('');
+    }
+
+    if (this.summary.publicReveals?.length > 0) {
+      lines.push('📣 **Dévoilements annoncés dans Levi** (affirmations publiques, non vérifiées)');
+      for (const r of this.summary.publicReveals) {
+        if (r.kind === 'guard_pair' && r.playerIds?.length === 2) {
+          const a = this.getPlayerName(r.playerIds[0]);
+          const b = this.getPlayerName(r.playerIds[1]);
+          lines.push(`- Tour ${r.turn} : **${a}** et **${b}** — ${r.claimedRole ?? 'Chargé de Garde'}`);
+        } else if (r.playerId) {
+          lines.push(`- Tour ${r.turn} : **${this.getPlayerName(r.playerId)}** se déclare **${r.claimedRole}**`);
+        }
+      }
+      lines.push('');
+    }
+
     lines.push(`🔢 **Nombre de tours : ${this.summary.turns.length}**`);
     lines.push('');
 
@@ -209,6 +240,21 @@ module.exports = {
     for (const turn of this.summary.turns) {
       lines.push(`## ===== Tour ${turn.turn} =====`);
       lines.push(`Phases passées : ${turn.phases.join(' → ') || 'Aucune'}`);
+
+      const skillUses = (this.summary.skills?.uses ?? []).filter(use => use.turn === turn.turn);
+      if (skillUses.length > 0) {
+        lines.push('');
+        lines.push('🧬 **Skills utilisés**');
+
+        for (const use of skillUses) {
+          const actor = use.playerName ?? this.getPlayerName(use.playerId);
+          const skill = use.skillName ?? use.skillId ?? 'Skill inconnu';
+          const result = use.result ?? use.outcome ?? 'résultat non précisé';
+          const target = use.roleName ?? use.requestedRole ?? use.claimedRole ?? use.targetRole ?? use.targetName ?? null;
+
+          lines.push(`- ${actor} — **${skill}**${target ? ` (${target})` : ''} : ${result}`);
+        }
+      }
 
       // Vote section
       if (turn.votes) {

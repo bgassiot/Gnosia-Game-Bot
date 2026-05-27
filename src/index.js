@@ -6,6 +6,7 @@ const { Client, GatewayIntentBits, Collection } = require('discord.js');
 // Import command modules.
 const playCommand = require('./commands/play');
 const skipPhaseCommand = require('./commands/skipPhase');
+const GameManager = require('./game/GameManager');
 
 // Create the Discord client with required intents.
 // - Guilds: basic server access
@@ -29,16 +30,73 @@ client.once('clientReady', () => {
   console.log(`Connecté en tant que ${client.user.tag}`);
 });
 
-// Listen for all interactions (slash commands, buttons, etc.).
+// Listen for all interactions (slash commands, buttons, select menus, etc.).
 client.on('interactionCreate', async interaction => {
-  // Ignore non slash-command interactions.
+  const isRevealComponent = (interaction.isButton() || interaction.isStringSelectMenu())
+    && interaction.customId?.startsWith('gnosiaReveal:');
+
+  const isSkillComponent = (interaction.isButton() || interaction.isStringSelectMenu())
+    && interaction.customId?.startsWith('gnosiaSkill:');
+
+  if (isRevealComponent) {
+    const game = GameManager.getInstance().currentGame;
+    if (!game?.handleRevealInteraction) {
+      await interaction.reply({
+        content: 'Aucune partie n’est en cours — ce bouton ou menu est obsolète.',
+        flags: 64,
+      }).catch(() => null);
+      return;
+    }
+
+    try {
+      const handled = await game.handleRevealInteraction(interaction);
+      if (handled) return;
+    } catch (err) {
+      console.error('handleRevealInteraction:', err);
+      if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+        await interaction.reply({
+          content: 'Erreur lors du dévoilement. Réessaie ou signale le bug.',
+          flags: 64,
+        }).catch(() => null);
+      }
+      return;
+    }
+  }
+
+
+  if (isSkillComponent) {
+    const game = GameManager.getInstance().currentGame;
+
+    if (!game?.handleSkillInteraction) {
+      await interaction.reply({
+        content: 'Aucune partie n’est en cours — cette compétence est obsolète.',
+        flags: 64,
+      }).catch(() => null);
+      return;
+    }
+
+    try {
+      const handled = await game.handleSkillInteraction(interaction);
+      if (handled) return;
+    } catch (err) {
+      console.error('handleSkillInteraction:', err);
+
+      if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
+        await interaction.reply({
+          content: 'Erreur lors de l’utilisation du skill.',
+          flags: 64,
+        }).catch(() => null);
+      }
+
+      return;
+    }
+  }
+
   if (!interaction.isChatInputCommand()) return;
 
-  // Retrieve the command handler.
   const command = client.commands.get(interaction.commandName);
   if (!command) return;
 
-  // Execute the command logic.
   await command.execute(interaction, client);
 });
 

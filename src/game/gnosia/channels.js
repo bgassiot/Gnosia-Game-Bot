@@ -172,23 +172,95 @@ module.exports = {
     }
   },
 
+  // Create a private collaboration channel for a pair of players.
+  async createCollaborationChannel(playerA, playerB) {
+    const categoryId = process.env.COLLABORATION_CATEGORY_ID ?? process.env.COLLBAORATION_CHANNEL_ID;
+    if (!categoryId) return null;
+
+    const nameA = (playerA.displayName || 'player').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20);
+    const nameB = (playerB.displayName || 'player').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20);
+    const channelName = `collab-${nameA}-${nameB}`;
+
+    try {
+      // By default, create the channel visible to the two players but with sending disabled.
+      const channel = await this.guild.channels.create({
+        name: channelName,
+        type: ChannelType.GuildText,
+        parent: categoryId,
+        permissionOverwrites: [
+          { id: this.guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+          { id: playerA.id, allow: [PermissionFlagsBits.ViewChannel], deny: [PermissionFlagsBits.SendMessages] },
+          { id: playerB.id, allow: [PermissionFlagsBits.ViewChannel], deny: [PermissionFlagsBits.SendMessages] },
+          { id: this.guild.members.me.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels] },
+        ],
+      });
+
+      // Send an informational message explaining the rules and pin it.
+      const info = await channel.send({
+        content: `Salon privé entre **${playerA.displayName}** et **${playerB.displayName}** — uniquement utilisable pendant la phase de discussion. Il est interdit d'y divulguer son rôle.`,
+      }).catch(() => null);
+
+      try {
+        if (info) await info.pin();
+      } catch (_) {}
+
+      return channel;
+    } catch (err) {
+      logger.error('Erreur création salon collaboration', { err: err.message });
+      return null;
+    }
+  },
+
+  // Enable sending in all collaboration channels (called at discussion start).
+  async openCollabChannels() {
+    if (!this.collabChannels) return;
+    for (const [key, channel] of this.collabChannels.entries()) {
+      try {
+        const parts = key.split('-');
+        const idA = parts[0];
+        const idB = parts[1];
+        await channel.permissionOverwrites.edit(idA, { SendMessages: true, ViewChannel: true, ReadMessageHistory: true }).catch(() => null);
+        await channel.permissionOverwrites.edit(idB, { SendMessages: true, ViewChannel: true, ReadMessageHistory: true }).catch(() => null);
+      } catch (e) { /* ignore */ }
+    }
+  },
+
+  // Disable sending in all collaboration channels (called when discussion ends).
+  async closeCollabChannels() {
+    if (!this.collabChannels) return;
+    for (const [key, channel] of this.collabChannels.entries()) {
+      try {
+        const parts = key.split('-');
+        const idA = parts[0];
+        const idB = parts[1];
+        await channel.permissionOverwrites.edit(idA, { SendMessages: false, ViewChannel: true, ReadMessageHistory: true }).catch(() => null);
+        await channel.permissionOverwrites.edit(idB, { SendMessages: false, ViewChannel: true, ReadMessageHistory: true }).catch(() => null);
+      } catch (e) { /* ignore */ }
+    }
+  },
+
   // Sends each player their role and role-specific instructions.
   async sendRoleMessages() {
     const gnosiaPlayers = this.players
       .filter(p => this.roles.get(p.id) === ROLE_NAMES.GNOSIA)
       .map(p => p.displayName)
       .join(', ');
+    const guardPlayer = this.players
+      .filter(p => this.roles.get(p.id) === ROLE_NAMES.GUARD_DUTY)
+      .map(p => p.displayName)
+      .join(', ');
+
 
     for (const player of this.players) {
       const role = this.roles.get(player.id);
       const channel = this.privateChannels.get(player.id);
 
       const emoji = ROLE_EMOJIS[role] ?? '🎭';
-      let message = `${emoji} Ton rôle est : **${role}**.`;
+      let message = `# ${emoji} Ton rôle est : **${role}**.`;
 
       // Basic human role with no special ability.
       if (role === ROLE_NAMES.CREW) {
-        message += `\nTu est un humain sans capacité. nterdis de mentir sur ton rôle. Débusque et met les Gnosia en biostase.`;
+        message += `\nTu est un humain sans capacité. Interdis de mentir sur ton rôle. Débusque et met les Gnosia en biostase.`;
       }
 
       // Gnosia players know their allies and may fake information roles.
@@ -208,7 +280,7 @@ module.exports = {
 
       // Guard Duty players are confirmed humans if both reveal consistently.
       if (role === ROLE_NAMES.GUARD_DUTY) {
-        message += `\nVous êtes des humains confirmé, si tant est que votre binôme affirme être chargé de garde. Ce dernier etant **${gnosiaPlayers}**`;
+        message += `\nVous êtes des humains confirmé, si tant est que votre binôme affirme être chargé de garde. Ce dernier etant **${guardPlayer}**`;
       }
 
       // AC Follower is human to scans but wins with the Gnosia.
@@ -222,6 +294,8 @@ module.exports = {
       }
 
       await channel.send(message);
+      // Include skills information in the private role message
+      // Skills are shown in the skill panel messages; avoid sending a duplicate skills message here.
     }
   },
 
