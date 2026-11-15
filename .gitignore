@@ -1,15 +1,66 @@
-# Environment
+# Secrets and local configuration
 .env
 
 # Dependencies
 node_modules/
 
-# Logs
-logs/
+# Runtime logs and generated/local data
 *.log
+/logs/
+/src/logs/
+/backup/
+/converted/
+/minecraft-plugin/
+/save/
 
-# Audio / copyrighted assets
-sound/
+# Local remote-control prototype (not part of the bot)
+/src/remoteControlServer.js
+/src/web/
+
+# Local scratch files
+/1
+/tatus --short
+
+# User-provided music and voice recordings are never committed.
+# Keep the directory structure and the TTS recording guide.
+/sound/*
+!/sound/.gitkeep
+!/sound/discussion/
+/sound/discussion/*
+!/sound/discussion/.gitkeep
+!/sound/rediscussion/
+/sound/rediscussion/*
+!/sound/rediscussion/.gitkeep
+!/sound/vote/
+/sound/vote/*
+!/sound/vote/.gitkeep
+!/sound/revote/
+/sound/revote/*
+!/sound/revote/.gitkeep
+!/sound/night/
+/sound/night/*
+!/sound/night/.gitkeep
+!/sound/supply/
+/sound/supply/*
+!/sound/supply/.gitkeep
+!/sound/tts/
+/sound/tts/*
+!/sound/tts/README.md
+!/sound/tts/phrases/
+!/sound/tts/names/
+!/sound/tts/numbers/
+!/sound/tts/roles/
+!/sound/tts/connectors/
+/sound/tts/phrases/*
+/sound/tts/names/*
+/sound/tts/numbers/*
+/sound/tts/roles/*
+/sound/tts/connectors/*
+!/sound/tts/phrases/.gitkeep
+!/sound/tts/names/.gitkeep
+!/sound/tts/numbers/.gitkeep
+!/sound/tts/roles/.gitkeep
+!/sound/tts/connectors/.gitkeep
 
 # OS / editor
 .DS_Store

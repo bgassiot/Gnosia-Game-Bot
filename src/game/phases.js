@@ -1,12 +1,12 @@
-const fs = require('node:fs');
-const path = require('node:path');
+const fs = require("node:fs");
+const path = require("node:path");
 
 const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
   ComponentType,
-} = require('discord.js');
+} = require("discord.js");
 
 const {
   joinVoiceChannel,
@@ -14,11 +14,15 @@ const {
   createAudioResource,
   AudioPlayerStatus,
   NoSubscriberBehavior,
-} = require('@discordjs/voice');
+} = require("@discordjs/voice");
 
-const sleep = require('../utils/sleep');
-const logger = require('../utils/logger');
-const { formatFrenchList } = require('./gnosia/tts');
+const sleep = require("../utils/sleep");
+const logger = require("../utils/logger");
+const {
+  audioClip,
+  audioListSegments,
+  formatFrenchList,
+} = require("./gnosia/tts");
 
 // Phase durations (in ms), configurable via environment variables.
 const DURATIONS = {
@@ -40,7 +44,7 @@ function resolveAudioPath(filePath) {
 
   // Warn if file does not exist.
   if (!fs.existsSync(fullPath)) {
-    logger.warn('Fichier audio introuvable', { filePath, fullPath });
+    logger.warn("Fichier audio introuvable", { filePath, fullPath });
     return null;
   }
 
@@ -49,8 +53,9 @@ function resolveAudioPath(filePath) {
 
 // Handles all audio playback (music, signals, TTS).
 class AudioController {
-  constructor(voiceChannel) {
+  constructor(voiceChannel, onTrackPlayed = null) {
     this.voiceChannel = voiceChannel;
+    this.onTrackPlayed = onTrackPlayed;
     this.connection = null;
 
     // Audio player configured to continue playing even without listeners.
@@ -106,6 +111,39 @@ class AudioController {
     return true;
   }
 
+  // Chooses a random OST from sound/<phase>/, with the old .env as fallback.
+  // Supports .ogg, .wav, .mp3 and .flac; avoids repeating the previous track.
+  playPhase(phase, fallbackPath = null) {
+    const directory = path.resolve("sound", phase);
+    let tracks = [];
+
+    if (fs.existsSync(directory) && fs.statSync(directory).isDirectory()) {
+      tracks = fs
+        .readdirSync(directory)
+        .filter((file) => /\.(ogg|wav|mp3|flac)$/i.test(file))
+        .map((file) => path.join(directory, file))
+        .filter((file) => fs.statSync(file).isFile());
+    }
+
+    if (tracks.length === 0) {
+      if (!fallbackPath) return false;
+
+      const played = this.playLoop(fallbackPath);
+      if (played) this.onTrackPlayed?.({ phase, trackPath: fallbackPath });
+      return played;
+    }
+
+    if (!this.previousTracks) this.previousTracks = new Map();
+    const previous = this.previousTracks.get(phase);
+    const candidates =
+      tracks.length > 1 ? tracks.filter((track) => track !== previous) : tracks;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    this.previousTracks.set(phase, chosen);
+    const played = this.playLoop(chosen);
+    if (played) this.onTrackPlayed?.({ phase, trackPath: chosen });
+    return played;
+  }
+
   // Plays an audio file in a loop (used for background music).
   playLoop(filePath) {
     const created = this.createResource(filePath);
@@ -134,23 +172,23 @@ class AudioController {
   }
 
   waitForPlayerIdleOrError() {
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
       const onIdle = () => {
         cleanup();
-        resolve();
+        resolve(undefined);
       };
       const onError = () => {
         cleanup();
-        resolve();
+        resolve(undefined);
       };
 
       const cleanup = () => {
         this.player.off(AudioPlayerStatus.Idle, onIdle);
-        this.player.off('error', onError);
+        this.player.off("error", onError);
       };
 
       this.player.once(AudioPlayerStatus.Idle, onIdle);
-      this.player.once('error', onError);
+      this.player.once("error", onError);
     });
   }
 
@@ -212,34 +250,56 @@ class AudioController {
 
 // Runs a short discussion phase before a revote in case of tie.
 async function runRevoteDiscussionPhase(game, tiedPlayerNames = []) {
-  await game.announcePhase('🔁 **Égalité. Discussion avant revote** — 2 minutes.');
+  // Mark the transition out of the vote phase with the usual phase-change
+  // chime, just like every other phase switch in the game.
+  game.audio?.stop();
+  await playSignal(game);
+
+  await game.announcePhase(
+    "🔁 **Égalité. Discussion avant revote** — 2 minutes.",
+  );
 
   const tiedNames = formatFrenchList(tiedPlayerNames);
 
   if (tiedNames) {
-    await game.tts?.say(`Égalité entre ${tiedNames}.`);
+    await game.tts?.say(`Le vote est à égalité entre ${tiedNames}.`, {
+      audioSegments: [
+        audioClip("phrases", "tie_prefix"),
+        ...audioListSegments(tiedPlayerNames, "names"),
+        audioClip("connectors", "period"),
+      ],
+    });
   }
+
+  await game.tts?.say(
+    "Je vous invite à vous accorder avant le prochain vote.",
+    { audioSegments: [audioClip("phrases", "discussion_before_revote")] },
+  );
 
   await game.unmuteAlivePlayers();
 
-  game.phase = 'discussion';
+  game.phase = "discussion";
   await game.refreshRevealPanels?.();
   await game.refreshSkillPanels?.();
   await game.openCollabChannels?.();
 
-  game.audio?.playLoop(process.env.DISCUSSION_BGM);
+  game.audio?.playPhase(
+    "rediscussion",
+    process.env.REDISCUSSION_BGM || process.env.DISCUSSION_BGM,
+  );
 
   await waitDiscussionWithSkipButton(
     game,
     DURATIONS.REVOTE_DISCUSSION,
-    '⏳ **Il reste 30 secondes avant le revote.**',
-    '30 secondes de discussion restant.',
+    "⏳ **Il reste 30 secondes avant le revote.**",
+    "Il vous reste trente secondes avant le revote.",
+    [audioClip("phrases", "revote_discussion_30_seconds")],
   );
 
   await game.disableRevealPanels?.();
   await game.disableSkillPanels?.();
   await game.closeCollabChannels?.();
-  game.phase = 'idle';
+  game.phase = "idle";
 
   game.audio?.stop();
   await playSignal(game);
@@ -252,12 +312,7 @@ async function playSignal(game) {
 }
 
 // Generic helper for phases with background music and timer.
-async function runTimedBgmPhase(game, {
-  label,
-  durationMs,
-  bgm,
-  beforeWait,
-}) {
+async function runTimedBgmPhase(game, { label, durationMs, bgm, beforeWait }) {
   await game.announce(label);
 
   if (beforeWait) {
@@ -275,7 +330,7 @@ async function runTimedBgmPhase(game, {
 
 // Main discussion phase logic.
 async function runDiscussionPhase(game) {
-  await game.announcePhase('💬 **Phase de discussion** — 5 minutes.');
+  await game.announcePhase("💬 **Phase de discussion** — 5 minutes.");
 
   // On first turn, announce initial setup.
   if (game.turn === 1) {
@@ -284,47 +339,63 @@ async function runDiscussionPhase(game) {
   }
 
   // TTS narration for immersion.
-  await game.tts?.say(`Jour ${game.turn}.`);
-  await game.tts?.say('Phase de discussion, trouvez et mettez les Gnosia en biostase.');
+  await game.tts?.say(`Nous entamons le jour ${game.turn}.`, {
+    audioSegments: [
+      audioClip("phrases", "day_number_prefix"),
+      audioClip("numbers", game.turn),
+      audioClip("connectors", "period"),
+    ],
+  });
+  await game.tts?.say(
+    "La phase de discussion commence. Je vous invite à identifier les Gnosia et à les placer en biostase.",
+    { audioSegments: [audioClip("phrases", "discussion_start")] },
+  );
 
   // Allow players to speak.
   await game.unmuteAlivePlayers();
 
-  game.phase = 'discussion';
+  game.phase = "discussion";
   game.confirmedHumanUsedToday = false;
   await game.refreshRevealPanels?.();
   await game.refreshSkillPanels?.();
   await game.openCollabChannels?.();
 
   // Play discussion background music.
-  game.audio?.playLoop(process.env.DISCUSSION_BGM);
+  game.audio?.playPhase("discussion", process.env.DISCUSSION_BGM);
 
   // Wait for discussion or skip.
   await waitDiscussionWithSkipButton(
     game,
     DURATIONS.DISCUSSION,
-    '⏳ **Il reste 30 secondes de discussion.**',
-    '30 secondes de discussion restant.',
+    "⏳ **Il reste 30 secondes de discussion.**",
+    "Il vous reste trente secondes pour cette discussion.",
+    [audioClip("phrases", "discussion_30_seconds")],
   );
 
   await game.disableRevealPanels?.();
   await game.disableSkillPanels?.();
   await game.closeCollabChannels?.();
-  game.phase = 'idle';
+  game.phase = "idle";
 
   game.audio?.stop();
   await playSignal(game);
 }
 
 // Handles discussion timing with a "skip phase" button requiring unanimous agreement.
-async function waitDiscussionWithSkipButton(game, durationMs, label30s, tts30s = null) {
+async function waitDiscussionWithSkipButton(
+  game,
+  durationMs,
+  label30s,
+  tts30s = null,
+  ttsAudioSegments = null,
+) {
   const alivePlayers = game.getAlivePlayers();
   const accepted = new Set();
 
   // Create skip button UI.
   const button = new ButtonBuilder()
     .setCustomId(`skip_discussion_${Date.now()}`)
-    .setLabel('Passer la discussion')
+    .setLabel("Passer la discussion")
     .setStyle(ButtonStyle.Secondary);
 
   const row = new ActionRowBuilder().addComponents(button);
@@ -338,7 +409,7 @@ async function waitDiscussionWithSkipButton(game, durationMs, label30s, tts30s =
   let finished = false;
 
   // Ends the discussion phase.
-  const finish = async reason => {
+  const finish = async (reason) => {
     if (finished) return;
     finished = true;
 
@@ -348,18 +419,18 @@ async function waitDiscussionWithSkipButton(game, durationMs, label30s, tts30s =
     collector.stop(reason);
 
     await message.edit({ components: [] }).catch(() => null);
-    game.phaseSignal?.off?.('skip', onExternalSkip);
+    game.phaseSignal?.off?.("skip", onExternalSkip);
 
     // If everyone agreed, skip phase immediately.
-    if (reason === 'all_skip') {
+    if (reason === "all_skip") {
       game.skipCurrentPhase?.();
     }
   };
 
   const onExternalSkip = () => {
-    finish('external_skip').catch(() => null);
+    finish("external_skip").catch(() => null);
   };
-  game.phaseSignal?.once?.('skip', onExternalSkip);
+  game.phaseSignal?.once?.("skip", onExternalSkip);
 
   // Collect button interactions.
   const collector = message.createMessageComponentCollector({
@@ -367,11 +438,11 @@ async function waitDiscussionWithSkipButton(game, durationMs, label30s, tts30s =
     time: durationMs,
   });
 
-  collector.on('collect', async interaction => {
+  collector.on("collect", async (interaction) => {
     // Prevent eliminated players from interacting.
     if (!game.alive.has(interaction.user.id)) {
       return interaction.reply({
-        content: 'Tu es éliminé, tu ne peux plus voter pour passer la phase.',
+        content: "Tu es éliminé, tu ne peux plus voter pour passer la phase.",
         flags: 64,
       });
     }
@@ -386,26 +457,34 @@ async function waitDiscussionWithSkipButton(game, durationMs, label30s, tts30s =
 
     // If all alive players agreed, skip.
     if (accepted.size >= game.getAlivePlayers().length) {
-      await finish('all_skip');
+      await finish("all_skip");
     }
   });
 
   // Warning 30 seconds before end.
-  const warningTimeout = setTimeout(async () => {
-    if (!finished) {
-      await game.announcePhase(label30s);
-      if (tts30s) game.tts?.say(tts30s, { wait: false });
-    }
-  }, Math.max(0, durationMs - 30000));
+  const warningTimeout = setTimeout(
+    async () => {
+      if (!finished) {
+        await game.announcePhase(label30s);
+        if (tts30s) {
+          game.tts?.say(tts30s, {
+            wait: false,
+            audioSegments: ttsAudioSegments,
+          });
+        }
+      }
+    },
+    Math.max(0, durationMs - 30000),
+  );
 
   // End phase when time is up.
   const mainTimeout = setTimeout(async () => {
-    await finish('time');
+    await finish("time");
   }, durationMs);
 
   // Wait until collector ends.
-  await new Promise(resolve => {
-    collector.once('end', resolve);
+  await new Promise((resolve) => {
+    collector.once("end", resolve);
   });
 }
 

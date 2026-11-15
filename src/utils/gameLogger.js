@@ -1,8 +1,8 @@
-const fs = require('node:fs');
-const path = require('node:path');
+const fs = require("node:fs");
+const path = require("node:path");
 
 // Directory where all game logs will be stored.
-const logsDir = path.join(__dirname, '../logs/games');
+const logsDir = path.join(__dirname, "../logs/games");
 
 // Ensure the logs directory exists (create it if missing).
 if (!fs.existsSync(logsDir)) {
@@ -11,9 +11,10 @@ if (!fs.existsSync(logsDir)) {
 
 // Generates a safe filename based on the current date (no invalid characters).
 function safeDateName(date = new Date()) {
-  return date.toISOString()
-    .replace(/:/g, '-')     // Replace ":" (invalid in filenames on some systems)
-    .replace(/\..+$/, '');  // Remove milliseconds
+  return date
+    .toISOString()
+    .replace(/:/g, "-") // Replace ":" (invalid in filenames on some systems)
+    .replace(/\..+$/, ""); // Remove milliseconds
 }
 
 // Logger class dedicated to a single Gnosia game.
@@ -26,7 +27,7 @@ class GameLogger {
     this.filePath = path.join(logsDir, `${safeDateName(this.startedAt)}.log`);
 
     // Write initial marker in the log file.
-    this.write('=== DÉBUT DE PARTIE GNOSIA ===');
+    this.write("=== DÉBUT DE PARTIE GNOSIA ===");
   }
 
   // Writes a log entry with optional structured data.
@@ -42,17 +43,17 @@ class GameLogger {
     }
 
     // Append log entry to the file (synchronous write for simplicity).
-    fs.appendFileSync(this.filePath, line, 'utf8');
+    fs.appendFileSync(this.filePath, line, "utf8");
   }
 
   // Logs a phase change (optionally including the turn number).
   phase(name, turn = null) {
-    this.write(`PHASE${turn ? ` TOUR ${turn}` : ''} : ${name}`);
+    this.write(`PHASE${turn ? ` TOUR ${turn}` : ""} : ${name}`);
   }
 
   // Marks the end of the game in the log file.
   end() {
-    this.write('=== FIN DE PARTIE GNOSIA ===');
+    this.write("=== FIN DE PARTIE GNOSIA ===");
   }
 }
 

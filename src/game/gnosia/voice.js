@@ -22,5 +22,5 @@ module.exports = {
     for (const player of this.players) {
       await player.voice?.setMute(false).catch(() => null);
     }
-  }
+  },
 };

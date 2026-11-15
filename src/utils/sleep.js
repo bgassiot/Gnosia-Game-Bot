@@ -1,17 +1,18 @@
 // Utility function that pauses execution for a given duration (in milliseconds).
 // Can be interrupted early using an external "skip" signal (EventEmitter).
 module.exports = function sleep(ms, signal) {
-  return new Promise(resolve => {
-    // Start a timeout that resolves after the specified duration.
-    const timeout = setTimeout(resolve, ms);
+  return new Promise((resolve) => {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timeout);
+      signal?.off?.("skip", onSkip);
+      resolve(undefined);
+    };
+    const onSkip = finish;
+    const timeout = setTimeout(finish, ms);
 
-    // If a signal is provided, listen for a "skip" event.
-    if (signal) {
-      signal.once('skip', () => {
-        // Cancel the timeout and resolve immediately.
-        clearTimeout(timeout);
-        resolve();
-      });
-    }
+    signal?.once?.("skip", onSkip);
   });
 };
